@@ -1,0 +1,42 @@
+RÈGLES FIRESTORE À AJOUTER (base « default »)
+=============================================
+Sans ces ajouts, la boutique fonctionne quand même : le compteur de likes et les notes
+ne s'enregistrent simplement pas (aucune erreur visible pour l'acheteur sur les likes).
+
+Où : Firebase Console > Firestore Database > Règles.
+À l'intérieur de « match /databases/{database}/documents { ... } ».
+NE REMPLACEZ PAS vos règles actuelles : ajoutez seulement ce qui suit, puis testez dans le « Simulateur de règles ».
+
+1) Notes des producteurs : nouveau bloc
+------------------------------------------------
+match /notes/{noteId} {
+  allow read: if true;
+  allow create, update: if request.auth != null
+    && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'acheteur'
+    && noteId == request.auth.uid + '_' + request.resource.data.abonneId
+    && request.resource.data.acheteurId == request.auth.uid
+    && request.resource.data.note is int
+    && request.resource.data.note >= 1 && request.resource.data.note <= 5
+    && request.resource.data.commentaire is string
+    && request.resource.data.commentaire.size() <= 200
+    && request.resource.data.keys().hasOnly(['acheteurId', 'acheteurNom', 'abonneId', 'abonneNom', 'note', 'commentaire', 'updatedAt']);
+  allow delete: if false;
+}
+
+2) Compteur de likes : une ligne de plus dans votre bloc « match /produits/{produitId} »
+------------------------------------------------
+allow update: if request.auth != null
+  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+  && request.resource.data.likes >= 0
+  && (request.resource.data.likes - resource.data.get('likes', 0)) in [-1, 1];
+
+(Plusieurs « allow update » dans un même bloc s'additionnent : vos règles existantes pour le stock,
+les ventes et les vendeurs continuent de s'appliquer.)
+
+Limites connues (version de départ)
+------------------------------------------------
+- Les règles ne peuvent pas vérifier qu'une commande a été livrée : la boutique ne propose la note qu'après
+  livraison, mais un utilisateur technique pourrait écrire une note directement. Pour une protection complète,
+  prévoir plus tard une Cloud Function qui calcule les notes et les likes.
+- Les notes sont lues en entier à l'ouverture de la boutique : très bien pour quelques centaines d'avis ;
+  au-delà, il faudra stocker la moyenne de chaque producteur dans un document à part.

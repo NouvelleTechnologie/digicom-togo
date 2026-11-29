@@ -18,29 +18,13 @@
 <meta property="og:url" content="https://nouvelletechnologie.github.io/digicom-togo/">
 <meta property="og:image" content="https://nouvelletechnologie.github.io/digicom-togo/icon-512.png">
 <meta property="og:locale" content="fr_FR">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="manifest" href="./manifest.json">
 <link rel="stylesheet" href="./styles.css">
-<style>
-#installBox{
-  position:fixed; top:0; left:10px; right:10px;
-  background:#006A4E; color:white; padding:12px;
-  border-radius:0 0 24px 24px; text-align:center; z-index:99999;
-  box-shadow:0 4px 15px rgba(0,0,0,0.3);
-  display:none;
-}
-#btnInstall{
-  background:white; color:#006A4E; border:none;
-  padding:12px; width:60%; border-radius:8px;
-  font-weight:bold; font-size:16px; margin-top:8px;
-}
-#btnClose{
-  position:absolute; top:6px; right:12px; background:none; border:none;
-  color:white; font-size:20px; line-height:1; padding:4px;
-}
-</style>
 <!-- L'importmap doit venir AVANT les scripts de type module -->
 <script type="importmap">
 {
@@ -57,11 +41,11 @@
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <div id="installBox">
-  <button id="btnClose" aria-label="Fermer">✕</button>
-  📲 Installer Digicom App<br>
-  <button id="btnInstall"><a>Télécharger l'app</a></button>
-  <div id="helpText" style="font-size:12px; margin-top:8px; display:none;">Si rien ne se passe : ⋮ &gt; Installer l'application</div>
+<div id="installBox" role="region" aria-label="Installer l'application" hidden>
+  <span class="ib-txt">📲 Installer DigiCom Togo sur cet appareil</span>
+  <button id="btnInstall" type="button">Installer</button>
+  <button id="btnClose" type="button" aria-label="Fermer">✕</button>
+  <div id="helpText" hidden></div>
 </div>
 
 <div id="root" style="padding:20px; font-family:sans-serif;">Chargement...</div>
@@ -72,31 +56,54 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(function (e) { console.warn('SW non enregistré', e); });
 }
 
-var deferredPrompt = null;
+// ---- Installation (téléphone et ordinateur) ----
 var box = document.getElementById('installBox');
+var btnInstall = document.getElementById('btnInstall');
+var help = document.getElementById('helpText');
+var deferredPrompt = null;
+var ua = navigator.userAgent || '';
+var estIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var estAndroid = /android/i.test(ua);
 var dejaInstallee = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+var masque = false;
+try { var t0 = Number(localStorage.getItem('dc_install_ferme')); masque = !!t0 && Date.now() - t0 < 7 * 864e5; } catch (e) {}
+
+function afficher() { if (!dejaInstallee && !masque) box.hidden = false; }
+function fermer(memoriser) {
+  box.hidden = true;
+  if (memoriser) { try { localStorage.setItem('dc_install_ferme', String(Date.now())); } catch (e) {} }
+}
+function aide() {
+  if (estIOS) return "Sur iPhone / iPad (Safari) : touchez Partager ⬆️ puis « Sur l'écran d'accueil ».";
+  if (estAndroid) return "Sur Android (Chrome) : ouvrez le menu ⋮ puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».";
+  return "Sur ordinateur (Chrome ou Edge) : cliquez sur l'icône d'installation à droite de la barre d'adresse, ou ouvrez le menu ⋮ puis « Installer DigiCom Togo ». Firefox ne permet pas l'installation.";
+}
 
 window.addEventListener('beforeinstallprompt', function (e) {
   e.preventDefault();
   deferredPrompt = e;
-  if (!dejaInstallee) box.style.display = 'block';
+  btnInstall.textContent = 'Installer';
+  afficher();
 });
-window.addEventListener('appinstalled', function () { box.style.display = 'none'; });
+window.addEventListener('appinstalled', function () { fermer(true); });
 
-// Affiche quand même le bouton après 3 s si le navigateur n'envoie pas l'événement
-setTimeout(function () { if (!dejaInstallee) box.style.display = 'block'; }, 3000);
+// Safari iPhone/iPad ne propose pas d'événement : on affiche seulement le mode d'emploi
+if (estIOS && !dejaInstallee) {
+  btnInstall.textContent = 'Comment faire ?';
+  setTimeout(afficher, 2500);
+}
 
-document.getElementById('btnClose').addEventListener('click', function () { box.style.display = 'none'; });
+document.getElementById('btnClose').addEventListener('click', function () { fermer(true); });
 
-document.getElementById('btnInstall').addEventListener('click', async function () {
+btnInstall.addEventListener('click', async function () {
   if (deferredPrompt) {
     deferredPrompt.prompt();
     var choice = await deferredPrompt.userChoice;
-    if (choice.outcome === 'accepted') box.style.display = 'none';
     deferredPrompt = null;
+    if (choice.outcome === 'accepted') fermer(true);
   } else {
-    document.getElementById('helpText').style.display = 'block';
-    alert("Pour installer : touche les 3 points ⋮ en haut à droite de Chrome > Installer l'application");
+    help.textContent = aide();
+    help.hidden = false;
   }
 });
 

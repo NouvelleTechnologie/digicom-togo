@@ -149,3 +149,84 @@ h3 { font-size: clamp(15px, 1.2vw + 12px, 19px); }
 .galerie img { max-height: 70dvh; }
 .carte { padding: clamp(10px, 2vw, 18px); }
 form.carte, .login .boite { width: min(100%, 560px); margin-inline: auto; }
+
+/* ============================================================================
+   Passe 3 : au moins 4 publications visibles, application de bureau,
+   mise en avant des produits populaires, note du producteur, bandeau d'installation
+   ============================================================================ */
+:root { --haut-hero: 52px; --haut-onglets: 58px; }
+
+/* En-tête : titre à gauche ; les onglets sont dedans (barre du bas sur téléphone, menu en haut sur ordinateur) */
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--haut-hero); padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+.hero .marque { min-width: 0; }
+.tabbar { min-height: var(--haut-onglets); }
+.page { max-width: 1280px; margin-inline: auto; padding-top: 8px; padding-bottom: calc(var(--haut-onglets) + 16px + env(safe-area-inset-bottom, 0px)); }
+
+/* Grille : au moins 2 colonnes sur téléphone, 4 colonnes dès ~640 px, jusqu'à 5-6 sur grand écran */
+.grille { grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 20vw, 230px), 1fr)); gap: clamp(8px, 1.6vw, 16px); }
+.prod img, .vignette { aspect-ratio: 4 / 3; }
+.prod .inf { padding: 6px 8px 8px; }
+.prod .inf b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rang .prod { flex: 0 0 clamp(112px, 28vw, 210px); }
+.chips { margin: 6px 0 10px; }
+
+/* Écrans peu hauts (petits téléphones, mode paysage) : cartes plus compactes pour garder 4 produits visibles */
+@media (max-height: 700px) {
+  .prod img, .vignette { aspect-ratio: 16 / 10; }
+  .prod .stats { display: none; }
+  h2 { margin: 2px 0 6px; }
+}
+@media (max-height: 520px) {
+  :root { --haut-hero: 42px; --haut-onglets: 46px; }
+  .hero small { display: none; }
+  .tabbar a { padding: 3px 2px; }
+  .tabbar a b { font-size: 17px; }
+}
+
+/* Badges (épuisé, promo, populaire) empilés en haut à gauche de la photo */
+.badges { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; z-index: 1; pointer-events: none; }
+.badges .epuise, .badges .promo-b { position: static; }
+.pop-b { background: var(--jaune); color: var(--encre); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+.pop-b.inline { display: inline-block; margin-left: 8px; vertical-align: middle; }
+.prod .stats { display: block; color: var(--gris); font-size: 12px; }
+.note-v { color: #a87a00; font-weight: 700; font-size: .9em; }
+.note-v small { font-weight: 400; color: var(--gris); }
+
+/* Note du producteur */
+.etoiles-choix { display: flex; gap: 6px; margin: 8px 0; }
+.etoiles-choix button { width: 46px; height: 46px; border-radius: 10px; border: 1px solid var(--ligne); background: #fff; font-size: 26px; line-height: 1; color: #c9cfca; cursor: pointer; }
+.etoiles-choix button.on { color: #e0a800; border-color: #e0a800; background: #fff9e0; }
+.avis { border-top: 1px dashed var(--ligne); padding: 8px 0; }
+
+/* Fiche produit : photos et infos côte à côte sur grand écran */
+.fiche { display: grid; gap: 14px; }
+.actions .btn, .actions .wa { flex: 1 1 auto; text-align: center; }
+
+/* Bandeau d'installation : une ligne discrète sur téléphone, carte en bas à droite sur ordinateur */
+#installBox[hidden] { display: none; }
+#installBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; background: var(--vert2); color: #fff; padding: 8px 12px; font-size: 14px; }
+#installBox .ib-txt { flex: 1 1 160px; min-width: 0; }
+#btnInstall { background: #fff; color: var(--vert); border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+#btnClose { background: none; border: 0; color: #fff; font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer; }
+#helpText { flex: 1 0 100%; font-size: 13px; opacity: .95; }
+
+/* ===== Ordinateur / application de bureau installée ===== */
+@media (min-width: 900px) {
+  :root { --haut-hero: 60px; }
+  .tabbar { position: static; width: auto; min-height: 0; background: transparent; border: 0; padding: 0; gap: 4px; }
+  .tabbar a { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; color: rgba(255,255,255,.88); font-size: 15px; overflow: visible; }
+  .tabbar a b { display: inline; font-size: 18px; }
+  .tabbar a:hover { background: rgba(255,255,255,.14); }
+  .tabbar a.on { background: rgba(255,255,255,.22); color: #fff; }
+  .page { padding-top: 18px; padding-bottom: 32px; }
+  .prod img, .vignette { aspect-ratio: 4 / 3; }
+  .prod .stats { display: block; }
+  .prod { transition: box-shadow .15s, transform .15s; }
+  .prod:hover { box-shadow: 0 6px 18px rgba(0,0,0,.12); transform: translateY(-2px); }
+  .rang .prod { flex-basis: 210px; }
+  .fiche { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .fiche-photos { position: sticky; top: calc(var(--haut-hero) + 16px); }
+  .galerie { max-width: 100%; }
+  #installBox { position: fixed; right: 20px; bottom: 20px; width: 380px; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.28); z-index: 50; padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .prod { transition: none; } .prod:hover { transform: none; } }
