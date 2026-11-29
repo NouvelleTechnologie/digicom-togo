@@ -1,0 +1,37 @@
+# Fichier d'exemple (copie lisible de .env.example). Sur Render, ne créez PAS de fichier .env :
+# saisissez ces variables dans Render > Environment. En local seulement, copiez ce fichier en ".env".
+
+# ---- Serveur ----
+PORT=10000
+FRONTEND_ORIGIN=https://nouvelletechnologie.github.io
+# Adresse de la boutique (liens de partage avec photo) - facultatif
+SHOP_URL=https://nouvelletechnologie.github.io/digicom-togo/
+
+# ---- Firebase Admin ----
+FIREBASE_PROJECT_ID=digicom-togo-6d3ea
+FIRESTORE_DATABASE_ID=default
+FIREBASE_SERVICE_ACCOUNT_JSON=
+
+# ---- Gemini (fournisseur principal) ----
+GEMINI_API_KEY=
+GEMINI_TEXT_MODEL=gemini-3.8-flash
+# Modèles de secours Gemini, séparés par des virgules (facultatif)
+GEMINI_TEXT_FALLBACK_MODELS=gemini-3.5-flash-lite
+# Laissez GEMINI_IMAGE_MODEL absent : le serveur choisit tout seul un modèle image disponible pour votre clé.
+# GEMINI_IMAGE_MODEL=
+
+# ATTENTION : n'utilisez JAMAIS le bouton « Generate » de Render pour ces variables. Pas de clé = supprimez la ligne.
+
+# ---- Fournisseur de secours n°1 : Claude (Anthropic) - facultatif ----
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-haiku-5-5
+
+# ---- Fournisseur de secours n°2 : service compatible OpenAI - facultatif ----
+# Exemples de base URL : https://api.groq.com/openai/v1  |  https://openrouter.ai/api/v1  |  https://api.openai.com/v1
+# Le nom du modèle dépend du fournisseur : copiez-le depuis sa documentation.
+OPENAI_COMPAT_API_KEY=
+OPENAI_COMPAT_BASE_URL=
+OPENAI_COMPAT_MODEL=
+
+# Ordre d'essai des fournisseurs de texte (ceux sans clé sont ignorés)
+TEXT_PROVIDER_ORDER=gemini,anthropic,openai
