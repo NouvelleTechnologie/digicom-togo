@@ -33,6 +33,21 @@ allow update: if request.auth != null
 (Plusieurs « allow update » dans un même bloc s'additionnent : vos règles existantes pour le stock,
 les ventes et les vendeurs continuent de s'appliquer.)
 
+3) Publicités : nouveau bloc (lecture publique, écriture réservée à la console Firebase)
+------------------------------------------------
+match /ads/{adId} {
+  allow read: if true;
+  allow write: if false;
+}
+
+(Les publicités se créent dans Firebase Console > Firestore > collection « ads » : l'écriture depuis la console
+ignore les règles. Sans ce bloc, aucune publicité ne s'affiche, et le reste de la boutique fonctionne.)
+
+4) Alertes « nouveau produit » : rien à ajouter
+------------------------------------------------
+La collection « alertes_envoyees » est utilisée uniquement par le serveur Render (accès administrateur).
+Ne créez aucune règle pour elle : l'accès depuis l'application reste refusé, c'est voulu.
+
 Limites connues (version de départ)
 ------------------------------------------------
 - Les règles ne peuvent pas vérifier qu'une commande a été livrée : la boutique ne propose la note qu'après

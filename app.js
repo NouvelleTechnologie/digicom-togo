@@ -4,7 +4,7 @@ import htm from 'htm';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { getFirestore, collection, doc, getDoc, setDoc, onSnapshot, updateDoc, query, where, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
-import { firebaseConfig, FRAIS, CATS, PAY, ETAPES, SHARE_BASE, POPULAIRE_MIN } from './config.js';
+import { firebaseConfig, FRAIS, CATS, PAY, ETAPES, SHARE_BASE, POPULAIRE_MIN, SERVER_URL, VAPID_KEY, PUB_DEFILEMENT_MS } from './config.js';
 
 const html = htm.bind(React.createElement);
 const fb = initializeApp(firebaseConfig);
@@ -26,6 +26,34 @@ const nbLikes = (p) => Math.max(0, Number(p.likes) || 0);
 const nbVendus = (p) => Math.max(0, Number(p.vendus) || 0);
 const score = (p) => nbLikes(p) + 3 * nbVendus(p);
 const noteTxt = (n) => n.toFixed(1).replace('.', ',');
+// Publicités (collection « ads ») : image https obligatoire ; lien https ou interne (#/p/ID, #/b/ID) facultatif.
+const lienPubOk = (l) => typeof l === 'string' && /^(https:\/\/|#\/)/.test(l.trim());
+const pubActive = (a) => a.actif !== false && /^https:\/\//i.test(String(a.image || '').trim()) && (!a.debut || ms(a.debut) <= Date.now()) && (!a.fin || ms(a.fin) > Date.now());
+// Alertes « nouveau produit » : notification du système (si autorisée et si la boutique n'est pas au premier plan).
+const alertesPossibles = () => typeof Notification !== 'undefined' && 'serviceWorker' in navigator;
+const notifier = async (titre, corps, lien, tag, image) => {
+  try {
+    if (!alertesPossibles() || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(titre, { body: corps, icon: './icon-192.png', badge: './icon-192.png', tag, data: { url: lien }, ...(image ? { image } : {}) });
+  } catch (e) { console.warn('Notification non affichée :', e?.message || e); }
+};
+// Notifications push (appli fermée) : jeton Firebase Cloud Messaging envoyé au serveur DigiCom, qui l'abonne aux alertes.
+async function abonnerPush() {
+  if (!VAPID_KEY || !SERVER_URL || !alertesPossibles() || Notification.permission !== 'granted') return false;
+  const m = await import('firebase/messaging');
+  if (!(await m.isSupported())) return false;
+  const reg = await navigator.serviceWorker.ready;
+  const token = await m.getToken(m.getMessaging(fb), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+  if (!token) return false;
+  let connu = '';
+  try { connu = localStorage.getItem('dc_push_token') || ''; } catch {}
+  if (connu === token) return true;
+  const r = await fetch(SERVER_URL.replace(/\/+$/, '') + '/api/notifications/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+  if (!r.ok) throw new Error('Abonnement refusé par le serveur (' + r.status + ')');
+  try { localStorage.setItem('dc_push_token', token); } catch {}
+  return true;
+}
 const erreur = (e) => {
   const c = e?.code || '';
   if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Numéro ou mot de passe incorrect.';
@@ -81,6 +109,35 @@ function App() {
   avis.forEach((n) => { const s = statsNotes[n.abonneId] || (statsNotes[n.abonneId] = { somme: 0, n: 0 }); s.somme += Number(n.note) || 0; s.n += 1; });
   const noteDe = (id) => (statsNotes[id] && statsNotes[id].n ? { moy: statsNotes[id].somme / statsNotes[id].n, n: statsNotes[id].n } : null);
 
+  // Publicités gérées depuis la collection « ads » (voir LISEZ-MOI-BOUTIQUE.md).
+  const pubsBrutes = useLive(() => collection(db, 'ads'), []);
+  const pubs = (pubsBrutes || []).filter(pubActive).sort((a, b) => (Number(a.ordre) || 0) - (Number(b.ordre) || 0));
+
+  // Nouveautés : produits mis en ligne depuis la dernière visite (la toute première visite sert de point de départ).
+  const [vuLe, setVuLe] = useState(() => { try { return Number(localStorage.getItem('dc_vu_produits')) || 0; } catch { return 0; } });
+  const marquerVu = () => { const t = Date.now(); try { localStorage.setItem('dc_vu_produits', String(t)); } catch {} setVuLe(t); };
+  useEffect(() => { if (produitsBruts !== null && !vuLe) marquerVu(); }, [produitsBruts === null]);
+  const nouveaux = vuLe ? produits.filter((p) => ms(p.createdAt) > vuLe && (lienOk(p) || p.stock > 0)) : [];
+  const nouvIds = new Set(nouveaux.map((p) => p.id));
+
+  // Pendant que la boutique est ouverte : alerte dès qu'un produit apparaît en direct.
+  const connus = useRef(null);
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (produitsBruts === null) return;
+    const ids = new Set(produits.map((p) => p.id));
+    if (connus.current === null) { connus.current = ids; return; }
+    const frais = produits.filter((p) => !connus.current.has(p.id) && ms(p.createdAt) > Date.now() - 30 * 60 * 1000 && (lienOk(p) || p.stock > 0));
+    connus.current = ids;
+    if (!frais.length) return;
+    const un = frais.length === 1 ? frais[0] : null;
+    const texte = un ? un.nom + ' vient d’arriver' : frais.length + ' nouveaux produits viennent d’arriver';
+    const lien = un ? '#/p/' + un.id : '#/';
+    setToast({ texte, lien });
+    notifier('🆕 Nouveau sur DigiCom Togo', texte, lien, un ? 'np-' + un.id : 'np-lot', un?.images?.[0]?.url);
+  }, [produitsBruts]);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(null), 9000); return () => clearTimeout(t); }, [toast]);
+
   // Produits mis en avant : les mieux classés par likes + commandes (au moins POPULAIRE_MIN).
   const populaires = produits.filter((p) => score(p) >= POPULAIRE_MIN && (lienOk(p) || p.stock > 0)).sort((a, b) => score(b) - score(a)).slice(0, 8);
   const popIds = new Set(populaires.map((p) => p.id));
@@ -99,7 +156,7 @@ function App() {
     return [...l, { id: p.id, nom: p.nom, image: p.images?.[0]?.url || '', qte: Math.min(p.stock, q), abonneId: p.abonneId, abonneNom: p.abonneNom || '' }];
   });
   const nbPanier = cart.reduce((s, i) => s + i.qte, 0);
-  const v = { ...sess, charger: () => charger(auth.currentUser), produits, favs, toggleFav, cart, setCart, ajouter, populaires, popIds, noteDe, avis };
+  const v = { ...sess, charger: () => charger(auth.currentUser), produits, favs, toggleFav, cart, setCart, ajouter, populaires, popIds, noteDe, avis, pubs, nouveaux, nouvIds, marquerVu };
 
   let page;
   const [, r, a] = hash.split('/');
@@ -122,6 +179,7 @@ function App() {
           ${Tab('', '🏠', 'Accueil', '')}${Tab('favoris', '♥', 'Favoris', 'favoris')}${Tab('panier', '🛒', 'Panier' + (nbPanier ? ` (${nbPanier})` : ''), 'panier')}${Tab('commandes', '📦', 'Commandes', 'commandes')}${Tab('compte', '👤', 'Compte', 'compte')}
         </nav>
       </header>
+      ${toast && html`<div className="toast" role="status"><a href=${toast.lien} onClick=${() => setToast(null)}>🆕 ${toast.texte} · Voir</a><button type="button" aria-label="Fermer" onClick=${() => setToast(null)}>✕</button></div>`}
       <main className="page">${page}</main>
     </div><//>`;
 }
@@ -131,11 +189,11 @@ const Prix = ({ p }) => html`<span className="prix">${fcfa(prixEff(p))}</span>${
 const Etoiles = ({ note }) => html`<span className="note-v" title=${noteTxt(note.moy) + ' sur 5 (' + note.n + ' avis)'}>★ ${noteTxt(note.moy)} <small>(${note.n})</small></span>`;
 
 const Carte = ({ p }) => {
-  const { favs, toggleFav, popIds, noteDe } = useC();
+  const { favs, toggleFav, popIds, noteDe, nouvIds } = useC();
   const nt = lienOk(p) ? null : noteDe(p.abonneId);
   const l = nbLikes(p), v = nbVendus(p);
   return html`<div className="prod">
-    <div className="badges">${!lienOk(p) && p.stock <= 0 && html`<span className="epuise">Épuisé</span>`}${(lienOk(p) || p.stock > 0) && enPromo(p) && html`<span className="promo-b">Promo</span>`}${popIds.has(p.id) && html`<span className="pop-b">🔥 Populaire</span>`}</div>
+    <div className="badges">${!lienOk(p) && p.stock <= 0 && html`<span className="epuise">Épuisé</span>`}${(lienOk(p) || p.stock > 0) && enPromo(p) && html`<span className="promo-b">Promo</span>`}${popIds.has(p.id) && html`<span className="pop-b">🔥 Populaire</span>`}${nouvIds.has(p.id) && html`<span className="new-b">🆕 Nouveau</span>`}</div>
     <button className="coeur" onClick=${() => toggleFav(p.id)} aria-label="Favori">${favs.includes(p.id) ? '❤️' : '🤍'}</button>
     <a href=${'#/p/' + p.id} style=${{ color: 'inherit', textDecoration: 'none' }}>
       ${p.images?.[0]?.url ? html`<img src=${p.images[0].url} alt=${p.nom} loading="lazy" />` : html`<div className="vignette" />`}
@@ -175,8 +233,47 @@ function NoterProducteur({ abonneId, abonneNom, autorise }) {
     <button type="button" className="btn plein-l" disabled=${busy} onClick=${envoyer}>${busy ? 'Envoi…' : 'Enregistrer ma note'}</button></div>`;
 }
 
+// Bannières publicitaires : défilement automatique, étiquette « Publicité » toujours visible.
+function Pubs() {
+  const { pubs } = useC();
+  const [i, setI] = useState(0);
+  const [pause, setPause] = useState(false);
+  const n = pubs.length;
+  useEffect(() => { if (n < 2 || pause) return undefined; const t = setInterval(() => setI((x) => (x + 1) % n), PUB_DEFILEMENT_MS); return () => clearInterval(t); }, [n, pause]);
+  if (!n) return null;
+  const a = pubs[Math.min(i, n - 1)];
+  const lien = lienPubOk(a.lien) ? a.lien.trim() : '';
+  const contenu = html`<img src=${a.image.trim()} alt=${a.titre || 'Publicité'} /><span className="pub-etiq">Publicité</span>${(a.titre || a.texte) && html`<div className="pub-txt">${a.titre && html`<b>${a.titre}</b>`}${a.texte && html`<span>${a.texte}</span>`}</div>`}`;
+  return html`<section className="pubs" aria-label="Publicité" onMouseEnter=${() => setPause(true)} onMouseLeave=${() => setPause(false)}>
+    ${!lien ? html`<div className="pub">${contenu}</div>`
+      : lien.startsWith('#/') ? html`<a className="pub" href=${lien}>${contenu}</a>`
+      : html`<a className="pub" href=${lien} target="_blank" rel="sponsored nofollow noopener">${contenu}</a>`}
+    ${n > 1 && html`<div className="pub-pts">${pubs.map((x, k) => html`<button key=${x.id} type="button" className=${k === Math.min(i, n - 1) ? 'on' : ''} aria-label=${'Publicité ' + (k + 1)} onClick=${() => setI(k)} />`)}</div>`}
+  </section>`;
+}
+
+// Proposition d'activer les alertes « nouveau produit » (jamais de demande automatique : un geste de l'utilisateur est requis).
+function CarteAlertes() {
+  const [etat, setEtat] = useState(() => (alertesPossibles() ? Notification.permission : 'non'));
+  const [ferme, setFerme] = useState(() => { try { const t = Number(localStorage.getItem('dc_alertes_ferme')); return !!t && Date.now() - t < 14 * 864e5; } catch { return false; } });
+  const [msg, setMsg] = useState('');
+  useEffect(() => { if (etat === 'granted') abonnerPush().catch((e) => console.warn('Alertes push non activées :', e?.message || e)); }, [etat]);
+  if (etat === 'non' || etat === 'denied') return null;
+  if (etat === 'granted') return msg ? html`<p className="alerte ok">${msg}</p>` : null;
+  if (ferme) return null;
+  const activer = async () => {
+    try {
+      const r = await Notification.requestPermission();
+      setEtat(r);
+      if (r === 'granted') setMsg(VAPID_KEY && SERVER_URL ? 'Alertes activées : tu seras prévenu à chaque nouveau produit.' : 'Alertes activées : tu seras prévenu des nouveaux produits tant que DigiCom reste ouvert.');
+    } catch (e) { setMsg('Impossible d’activer les alertes sur cet appareil.'); }
+  };
+  const fermer = () => { try { localStorage.setItem('dc_alertes_ferme', String(Date.now())); } catch {} setFerme(true); };
+  return html`<div className="carte alertes"><span>🔔 Reçois une alerte à chaque nouveau produit.</span><div><button type="button" className="btn mini" onClick=${activer}>Activer</button><button type="button" className="btn mini gris-b" aria-label="Plus tard" onClick=${fermer}>✕</button></div></div>`;
+}
+
 function Accueil() {
-  const { produits, populaires } = useC();
+  const { produits, populaires, nouveaux, marquerVu } = useC();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const liste = produits.filter((p) => (!cat || p.categorie === cat) && (!q || (p.nom + ' ' + (p.description || '')).toLowerCase().includes(q.toLowerCase())));
@@ -185,7 +282,10 @@ function Accueil() {
   return html`<div>
     <input placeholder="Rechercher un produit…" value=${q} onChange=${(e) => setQ(e.target.value)} />
     <div className="chips">${['', ...CATS].map((c) => html`<button key=${c} className=${cat === c ? 'on' : ''} onClick=${() => setCat(c)}>${c || 'Tout'}</button>`)}</div>
-    ${sections && populaires.length > 0 && html`<h2>⭐ Les plus populaires</h2><div className="rang">${populaires.map((p) => html`<${Carte} key=${p.id} p=${p} />`)}</div>`}
+    ${sections && html`<${Pubs} />`}
+    ${sections && html`<${CarteAlertes} />`}
+    ${sections && nouveaux.length > 0 && html`<div className="nouv"><div className="ligne"><h2>🆕 ${nouveaux.length} nouveau${nouveaux.length > 1 ? 'x produits' : ' produit'} en ligne</h2><button type="button" className="btn mini gris-b" onClick=${marquerVu}>Marquer comme vu</button></div><div className="rang">${nouveaux.slice(0, 8).map((p) => html`<${Carte} key=${p.id} p=${p} />`)}</div></div>`}
+    ${sections && populaires.length > 0 && html`<h2 style=${{ marginTop: nouveaux.length ? 14 : 0 }}>⭐ Les plus populaires</h2><div className="rang">${populaires.map((p) => html`<${Carte} key=${p.id} p=${p} />`)}</div>`}
     ${sections && offres.length > 0 && html`<h2 style=${{ marginTop: populaires.length ? 14 : 4 }}>🔥 Offres du jour</h2><div className="rang">${offres.map((p) => html`<${Carte} key=${p.id} p=${p} />`)}</div>`}
     ${sections && (populaires.length > 0 || offres.length > 0) && html`<h2 style=${{ marginTop: 14 }}>Tous les produits</h2>`}
     ${!liste.length && html`<p className="vide">Aucun produit trouvé.</p>`}

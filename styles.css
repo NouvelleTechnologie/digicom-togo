@@ -230,3 +230,32 @@ form.carte, .login .boite { width: min(100%, 560px); margin-inline: auto; }
   #installBox { position: fixed; right: 20px; bottom: 20px; width: 380px; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.28); z-index: 50; padding: 14px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .prod { transition: none; } .prod:hover { transform: none; } }
+
+/* ============================================================================
+   Publicités, alertes « nouveau produit »
+   ============================================================================ */
+.pubs { position: relative; margin: 4px 0 12px; }
+.pub { position: relative; display: block; overflow: hidden; border-radius: 12px; border: 1px solid var(--ligne); background: var(--ligne); color: #fff; text-decoration: none; }
+.pub img { display: block; width: 100%; aspect-ratio: 16 / 6; max-height: 300px; object-fit: cover; }
+.pub-etiq { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 8px; border-radius: 10px; }
+.pub-txt { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 14px 12px; background: linear-gradient(transparent, rgba(0,0,0,.68)); display: flex; flex-direction: column; gap: 2px; }
+.pub-txt b { font-size: clamp(15px, 1.4vw + 11px, 22px); }
+.pub-txt span { font-size: clamp(12px, .8vw + 10px, 15px); opacity: .95; }
+.pub-pts { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.pub-pts button { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: rgba(255,255,255,.55); cursor: pointer; }
+.pub-pts button.on { background: #fff; transform: scale(1.25); }
+.pub-pts button:focus-visible { outline: 2px solid var(--jaune); outline-offset: 2px; }
+@media (max-height: 520px) { .pub img { aspect-ratio: 16 / 5; } }
+
+.new-b { background: var(--vert); color: #fff; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+.nouv { margin-bottom: 14px; }
+.nouv .ligne h2 { margin: 4px 0 8px; }
+.nouv .ligne .btn { flex: none; }
+
+.alertes { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #fff6cc; border-color: #ecd77a; margin: 0 0 12px; padding: 8px 12px; }
+.alertes > span { flex: 1 1 180px; min-width: 0; font-size: 14px; }
+.alertes > div { display: flex; gap: 6px; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--haut-hero, 52px) + 10px + env(safe-area-inset-top, 0px)); z-index: 40; width: min(92vw, 460px); display: flex; align-items: center; gap: 8px; background: var(--encre); color: #fff; padding: 10px 12px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.toast a { flex: 1; color: #fff; font-weight: 600; text-decoration: none; min-width: 0; }
+.toast button { background: none; border: 0; color: #fff; font-size: 18px; line-height: 1; padding: 4px 8px; cursor: pointer; }

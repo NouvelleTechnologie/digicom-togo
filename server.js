@@ -9,8 +9,10 @@ import {
 } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import { getMessaging as getAdminMessaging } from 'firebase-admin/messaging';
 import { creerMoteur, estTemporaire, nettoyerEnv, reponseErreur, statutHttp } from './ia-moteur.js';
 import { enregistrerRoutePartage } from './partage.js';
+import { demarrerAlertes, enregistrerRouteAbonnement } from './notifications.js';
 
 const app = express();
 const port = Number(process.env.PORT || 10000);
@@ -54,6 +56,7 @@ app.disable('x-powered-by');
 // ---------------------------------------------------------------------------
 let adminAuth = null;
 let adminDb = null;
+let adminMessaging = null;
 
 try {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -73,6 +76,7 @@ try {
       );
 
     adminAuth = getAdminAuth(adminApp);
+    adminMessaging = getAdminMessaging(adminApp);
     adminDb = FIRESTORE_DATABASE_ID === '(default)'
       ? getAdminFirestore(adminApp)
       : getAdminFirestore(adminApp, FIRESTORE_DATABASE_ID);
@@ -107,6 +111,24 @@ console.log(
   'Fournisseurs texte actifs :',
   moteur.fournisseursTexte().map((f) => `${f.nom} (${f.modeles.join(', ')})`).join(' > ') || 'aucun'
 );
+
+// ---------------------------------------------------------------------------
+// Alertes « nouveau produit » (notifications push FCM)
+// ---------------------------------------------------------------------------
+let alertes = null;
+if (adminDb && adminMessaging && String(process.env.ALERTES_NOUVEAUX_PRODUITS || 'oui').toLowerCase() !== 'non') {
+  const heures = Number(process.env.ALERTES_AGE_MAX_HEURES);
+  const secondes = Number(process.env.ALERTES_DELAI_SECONDES);
+  alertes = demarrerAlertes({
+    db: adminDb,
+    messaging: adminMessaging,
+    ageMaxMs: (heures > 0 ? heures : 24) * 3600 * 1000,
+    delaiMs: (secondes > 0 ? secondes : 20) * 1000
+  });
+  console.log('Alertes nouveaux produits actives.');
+} else {
+  console.log('Alertes nouveaux produits inactives (Firebase Admin absent ou ALERTES_NOUVEAUX_PRODUITS=non).');
+}
 
 // ---------------------------------------------------------------------------
 // Authentification et abonnement
@@ -231,6 +253,9 @@ app.get('/', (_req, res) => {
 // Lien de partage d'un produit avec la photo dans l'aperçu (WhatsApp, Facebook...) : /partage/:id
 enregistrerRoutePartage(app, () => adminDb);
 
+// Abonnement d'un appareil aux alertes « nouveau produit » : POST /api/notifications/subscribe
+enregistrerRouteAbonnement(app, () => adminMessaging);
+
 app.get('/api/health', (_req, res) => {
   const firebaseConfigured = Boolean(adminAuth && adminDb);
   const fournisseurs = moteur.fournisseursTexte();
@@ -242,6 +267,7 @@ app.get('/api/health', (_req, res) => {
     firebaseAdminConfigured: firebaseConfigured,
     firestoreDatabase: FIRESTORE_DATABASE_ID,
     fournisseursTexte: fournisseurs.map((f) => f.nom),
+    alertesNouveauxProduits: Boolean(alertes),
     configured: Boolean(fournisseurs.length && firebaseConfigured)
   });
 });

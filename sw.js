@@ -1,4 +1,4 @@
-const CACHE = 'digicom-acheteurs-v3';
+const CACHE = 'digicom-acheteurs-v4';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './config.js',
   './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png'
@@ -38,4 +38,34 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req).then((r) => r || caches.match('./')))
   );
+});
+
+// ---- Alertes « nouveau produit » (notifications push envoyées par le serveur DigiCom via Firebase Cloud Messaging) ----
+self.addEventListener('push', (e) => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (_) { try { p = { data: { corps: e.data.text() } }; } catch (__) { p = {}; } }
+  const d = Object.assign({}, p.notification || {}, p.data || {});
+  const titre = d.titre || d.title || 'DigiCom Togo';
+  const options = {
+    body: d.corps || d.body || 'Un nouveau produit vient d\u2019\u00eatre mis en ligne.',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: d.tag || 'nouveau-produit',
+    data: { url: d.url || d.click_action || './' }
+  };
+  if (d.image) options.image = d.image;
+  e.waitUntil(self.registration.showNotification(titre, options));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const cible = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (liste) => {
+    for (const c of liste) {
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+        try { await c.focus(); if ('navigate' in c) await c.navigate(cible); return; } catch (_) { /* on ouvre une fenêtre */ }
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(cible);
+  }));
 });

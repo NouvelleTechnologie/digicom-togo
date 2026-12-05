@@ -5,6 +5,7 @@ Service qui reçoit les demandes de l'assistant IA du frontend DigiCom et appell
 
 ## Fichiers
 - `partage.js` : page de partage d'un produit (balises Open Graph avec la photo). Variable facultative `SHOP_URL`.
+- `notifications.js` : alertes « nouveau produit » (notifications push FCM) et route d'abonnement des appareils.
 - `server.js` : API Express (routes, authentification Firebase, abonnement, quotas, CORS).
 - `ia-moteur.js` : appels IA résilients (délai maximal, réessai, modèles et fournisseurs de secours).
 - `package.json`, `render.yaml`, `test/moteur.test.mjs`.
@@ -16,6 +17,7 @@ Service qui reçoit les demandes de l'assistant IA du frontend DigiCom et appell
 |---|---|
 | `GET /api/health` | État du service (fournisseurs actifs, Firebase). Sert aussi à réveiller Render. |
 | `GET /partage/:id` | Lien de partage d'un produit : l'aperçu (WhatsApp, Facebook…) affiche la photo, le nom et le prix ; les personnes sont redirigées vers la boutique. Public, sans clé. |
+| `POST /api/notifications/subscribe` | Abonne un appareil (jeton FCM de la boutique) aux alertes « nouveau produit ». Public, limité à 30 par heure et par adresse. |
 | `POST /api/generate-description` | Description produit. Réponse : `{ description, fournisseur, modele }`. |
 | `POST /api/improve-image` | Amélioration de photo (Gemini). Réponse : `{ imageDataUrl, fournisseur, modele }`. |
 
@@ -39,6 +41,12 @@ non expiré. Erreur : `{ error, retryable }`.
 4. Ouvrez `https://VOTRE-SERVICE.onrender.com/api/health` : `fournisseursTexte` doit lister vos fournisseurs
    et `configured` doit valoir `true`.
 5. Copiez l'URL du service dans `index.html` du frontend (`window.DIGICOM_AI_API_URL`).
+
+## Alertes « nouveau produit »
+Le serveur surveille `produits` et envoie une notification push par lot de nouveaux produits (voir `LISEZ-MOI-BOUTIQUE.md`).
+Actives dès que `FIREBASE_SERVICE_ACCOUNT_JSON` est renseigné (compte de service : il doit pouvoir envoyer des messages
+Firebase Cloud Messaging). `GET /api/health` indique `alertesNouveauxProduits: true`. Variables facultatives :
+`ALERTES_NOUVEAUX_PRODUITS=non`, `ALERTES_AGE_MAX_HEURES` (24), `ALERTES_DELAI_SECONDES` (20).
 
 ## Noms de modèles Gemini (retirés ou renommés avec le temps)
 Au démarrage, le serveur interroge Google et écrit dans les logs Render :

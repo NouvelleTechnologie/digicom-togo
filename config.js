@@ -18,6 +18,15 @@ export const SHARE_BASE = '';
 // Un produit est mis en avant quand « likes + 3 × commandes » atteint ce minimum.
 export const POPULAIRE_MIN = 3;
 
+// Alertes « nouveau produit » en notification (même quand l'application est fermée).
+// SERVER_URL : adresse du service DigiCom sur Render. VAPID_KEY : Firebase Console > Paramètres du projet >
+// Cloud Messaging > Certificats Web Push > « Paire de clés ». Tant qu'un des deux est vide, les alertes
+// ne fonctionnent que lorsque la boutique est ouverte.
+export const SERVER_URL = '';
+export const VAPID_KEY = '';
+// Publicités : durée d'affichage de chaque bannière (millisecondes).
+export const PUB_DEFILEMENT_MS = 5000;
+
 if (typeof window !== 'undefined') {
   window.firebaseConfig = firebaseConfig;
   window.FRAIS = FRAIS;

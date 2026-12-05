@@ -7,6 +7,11 @@ FRONTEND_ORIGIN=https://nouvelletechnologie.github.io
 # Adresse de la boutique (liens de partage avec photo) - facultatif
 SHOP_URL=https://nouvelletechnologie.github.io/digicom-togo/
 
+# ---- Alertes « nouveau produit » (notifications push) - facultatif ----
+# ALERTES_NOUVEAUX_PRODUITS=non   -> désactive les alertes (par défaut : actives dès que Firebase Admin est configuré)
+# ALERTES_AGE_MAX_HEURES=24       -> seuls les produits créés depuis moins de N heures sont annoncés
+# ALERTES_DELAI_SECONDES=20       -> attente avant l'envoi, pour grouper plusieurs produits en une seule notification
+
 # ---- Firebase Admin ----
 FIREBASE_PROJECT_ID=digicom-togo-6d3ea
 FIRESTORE_DATABASE_ID=default
